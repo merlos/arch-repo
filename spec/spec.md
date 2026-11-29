@@ -308,6 +308,12 @@ reviewing or preparing updates, packaging-only rebuilds, disabling/removing
 packages, publishing and refreshing the catalog, diagnosing failures,
 rollback, key rotation/revocation and monitoring retained storage. Keep these
 instructions in the existing `docs/` directory.
+First-time setup must include explicit maintainer-run GPG and GitHub CLI
+commands for public-key export, offline private-key/revocation backup, recording
+the fingerprint, branch/Pages/environment protection, securely uploading secrets,
+and first-publication bootstrap/verification. Explain browser-only App
+registration and installation steps. These documented operations do not authorize
+agents to generate production keys or modify remote settings or secrets.
 
 Generated sections are delimited clearly and updated by automation. Handwritten sections outside those delimiters must be preserved.
 

@@ -124,6 +124,10 @@ package availability and troubleshooting, with only a link to maintainer tasks.
 Keep owner-facing setup, package lifecycle, local validation, publication and
 recovery instructions task-oriented in docs/maintainers.md. Shared user
 instructions come from scripts/repolib.py and templates/, not generated edits.
+First-time setup documents maintainer-run GPG and GitHub CLI commands, offline
+private-key/revocation backups, protected environments and explicit bootstrap.
+Documenting these commands does not authorize agents to create production keys
+or change GitHub settings or secrets.
 
 Do not hand-edit `.SRCINFO`, README generated delimiters, dist/, packages.json,
 manifest.json or index.html. README text outside delimiters is handwritten and

@@ -30,35 +30,336 @@ Complete this once before attempting a production deployment. The current
 fingerprint is `NOT_CONFIGURED`; neither publication nor user installation is
 ready until a real public key and verified fingerprint are configured.
 
-1. Create the binary hosting repository (defaults: `merlos/arch-repo`). Edit
-   `repository.yaml` if different; do not point it at the upstream Agenthub repo
-   unless you intentionally host this project there. The initial upstream is
-   `merlos/agenthub`. Only x86_64 and a flat repository URL are supported.
-2. Create an offline-backed-up GPG signing key with a passphrase. Maintain its
-   revocation certificate **outside** this public repository. Export only the
-   armored public key to `repository-signing-key.asc`. Set its full uppercase
-   primary fingerprint in `repository.yaml`. Publish the fingerprint through an
-   independent maintainer-controlled channel. No placeholder key is supplied.
-3. Update known identity values in `AGENTS.md` and `spec/spec.md`, run
-   `scripts/generate-readme`, `scripts/validate`, and tests.
-4. Protect `main`: require maintainer review and the `Validate and build` check;
-   prohibit force pushes. Configure Pages deployment from GitHub Actions.
-5. Protect the `github-pages` environment: require designated maintainer approval,
-   restrict deployments to protected `main`, disable self-approval where possible.
-   Store environment secrets `GPG_PRIVATE_KEY` (armored private key),
-   `GPG_PASSPHRASE`, `EXPECTED_SIGNING_FINGERPRINT` (same full fingerprint).
-6. Create a GitHub App installed only on this repository with Contents, Pull
-   requests and Issues write permissions and Metadata read. Configure the
-   `update-automation` environment, limited to `main`, with `APP_ID` variable and
-   `APP_PRIVATE_KEY` secret. App-created PRs trigger ordinary pull_request CI;
-   PRs created using GITHUB_TOKEN would not. Only maintainers may dispatch trusted
-   workflows; the workflows independently require write/admin/maintain permission.
-7. Run `Publish` manually with `bootstrap=true` for the first deployment. Normal
-   runs fail if a previous signed publication cannot be retrieved. Do not use
-   bootstrap to bypass an unexpectedly missing live repository.
-8. Verify the generated site and follow its fingerprint verification instructions
-   on a fresh Arch machine. `scripts/test-install` does a separate disposable
-   pacman install test; it does not add trust to your host system.
+These commands are instructions for the **maintainer to run**, not automated key
+creation. Prepare the [local environment](#prepare-your-local-environment) first.
+You also need GitHub CLI (`gh`), repository admin access, and a designated
+deployment reviewer. GitHub must support the required branch/environment
+protections for your repository and plan; do not bypass them if unavailable.
+Run each block separately and stop on any error.
+
+### 1. Confirm the hosting repository
+
+Authenticate and set the binary repository identity:
+
+```bash
+gh auth login
+export REPO=merlos/arch-repo
+gh repo view "$REPO"
+git remote -v
+```
+
+If the hosting repository **does not exist**, create it (skip this for an
+existing repository):
+
+```bash
+gh repo create "$REPO" --public --description "Signed Arch Linux binary packages"
+git remote add origin "https://github.com/$REPO.git"
+git push -u origin main
+```
+
+The push requires an existing local `main` branch with the project committed.
+If `origin` already exists, inspect it rather than adding or replacing it
+blindly. Initial workflow failures before signing setup is complete are expected.
+
+Check `repository.yaml`: the defaults are name `arch-repo`, hosting repository
+`merlos/arch-repo`, and Pages URL `https://merlos.github.io/arch-repo`.
+Edit those values if hosting elsewhere. Agenthub's upstream is `merlos/agenthub`,
+not the binary hosting repository. Only x86_64 and a flat Pages URL are supported.
+
+### 2. Create or select the signing key
+
+Keep private material outside this checkout. Disable shell tracing before
+handling secrets:
+
+```bash
+set +x
+export GNUPGHOME="$HOME/.local/share/arch-repo-signing"
+mkdir -p "$GNUPGHOME"
+chmod 700 "$GNUPGHOME"
+gpg --homedir "$GNUPGHOME" --list-secret-keys --keyid-format long
+```
+
+For a **new** key, run the following once, replace the identity with yours, and
+enter a strong, non-empty passphrase in GPG's prompt:
+
+```bash
+gpg --homedir "$GNUPGHOME" --quick-generate-key \
+  "Arch repository signing <maintainer@example.com>" ed25519 sign 2y
+```
+
+If you already have a suitable signing key, use its protected keyring instead;
+do not generate another production key unnecessarily. Track expiration and
+renew it before it expires.
+
+Display the primary fingerprint, then paste its full uppercase value when asked:
+
+```bash
+gpg --homedir "$GNUPGHOME" --list-secret-keys --with-fingerprint
+read -r -p "Full primary signing-key fingerprint: " FINGERPRINT
+export FINGERPRINT
+gpg --homedir "$GNUPGHOME" --fingerprint "$FINGERPRINT"
+gpg --homedir "$GNUPGHOME" --armor --export "$FINGERPRINT" \
+  > repository-signing-key.asc
+gpg --show-keys --with-fingerprint repository-signing-key.asc
+```
+
+Compare the full fingerprints. Only the armored **PUBLIC KEY BLOCK** belongs
+in the repository. Never commit a private key or revocation certificate.
+
+### 3. Back up the key and revocation certificate offline
+
+Mount an encrypted offline backup device outside the checkout. Replace the path
+below with an existing directory on that device; do not use a project directory:
+
+```bash
+export KEY_BACKUP="/path/to/mounted/encrypted-offline-backup"
+test -d "$KEY_BACKUP"
+```
+
+After confirming the destination, export the private backup and generate a
+revocation certificate interactively:
+
+```bash
+(
+  umask 077
+  gpg --homedir "$GNUPGHOME" --armor \
+    --output "$KEY_BACKUP/arch-repo-private-key.asc" \
+    --export-secret-keys "$FINGERPRINT" &&
+  gpg --homedir "$GNUPGHOME" \
+    --output "$KEY_BACKUP/arch-repo-revocation.asc" \
+    --gen-revoke "$FINGERPRINT"
+)
+```
+
+Keep the passphrase separately in a secure password manager. Verify the backup
+using your offline recovery process, then unmount/store the device securely.
+Generating the certificate does not revoke the live key; importing/publishing
+it would. GPG also creates a certificate under its private keyring's
+`openpgp-revocs.d/` directory; keep that outside the repository too.
+
+### 4. Record the public identity and validate it
+
+Update only the `signing_fingerprint` field in `repository.yaml`:
+
+```bash
+python - <<'PY'
+import os
+from pathlib import Path
+import re
+
+fingerprint = os.environ["FINGERPRINT"]
+if not re.fullmatch(r"(?:[A-F0-9]{40}|[A-F0-9]{64})", fingerprint):
+    raise SystemExit("Expected a full uppercase primary fingerprint")
+path = Path("repository.yaml")
+text, count = re.subn(
+    r"^signing_fingerprint:.*$",
+    f"signing_fingerprint: '{fingerprint}'",
+    path.read_text(),
+    flags=re.M,
+)
+if count != 1:
+    raise SystemExit("Expected exactly one signing_fingerprint field")
+path.write_text(text)
+PY
+```
+
+Replace `NOT_CONFIGURED` and any changed hosting identity values in `AGENTS.md`
+and `spec/spec.md`. Publish the full fingerprint through an independent,
+maintainer-controlled channel before inviting users to trust the key.
+
+```bash
+scripts/generate-readme
+scripts/validate
+scripts/check-docs
+python -m unittest discover -s tests -v
+git diff -- repository.yaml repository-signing-key.asc README.md AGENTS.md spec/spec.md
+```
+
+The public key may be untracked and therefore absent from `git diff`; inspect it
+with the GPG command above. Submit these public configuration changes through a
+reviewed PR after configuring the protections below.
+
+### 5. Protect main and configure GitHub Pages
+
+For initial setup, apply branch protection with one required review, the CI check,
+administrator enforcement, and no force pushes or branch deletion:
+
+```bash
+gh api --method PUT "repos/$REPO/branches/main/protection" --input - <<'JSON'
+{
+  "required_status_checks": {
+    "strict": true,
+    "contexts": ["Validate and build"]
+  },
+  "enforce_admins": true,
+  "required_pull_request_reviews": {
+    "dismiss_stale_reviews": true,
+    "required_approving_review_count": 1
+  },
+  "restrictions": null,
+  "allow_force_pushes": false,
+  "allow_deletions": false
+}
+JSON
+```
+
+This PUT sets the protection configuration; for an already-protected repository,
+inspect existing rules and preserve stronger controls rather than replacing them.
+
+Enable Pages with GitHub Actions as the source. For a site not yet configured:
+
+```bash
+gh api --method POST "repos/$REPO/pages" -f build_type=workflow
+```
+
+For an existing Pages site, use this instead:
+
+```bash
+gh api --method PUT "repos/$REPO/pages" -f build_type=workflow
+```
+
+### 6. Protect the signing environment and upload its secrets
+
+Choose a designated reviewer who can approve deployments. Self-approval is
+disabled, so the person initiating a deployment needs another eligible reviewer:
+
+```bash
+read -r -p "Deployment reviewer's GitHub login: " REVIEWER
+REVIEWER_ID=$(gh api "users/$REVIEWER" --jq .id)
+gh api --method PUT "repos/$REPO/environments/github-pages" --input - <<JSON
+{
+  "reviewers": [{"type": "User", "id": $REVIEWER_ID}],
+  "prevent_self_review": true,
+  "deployment_branch_policy": {
+    "protected_branches": false,
+    "custom_branch_policies": true
+  }
+}
+JSON
+gh api --method POST \
+  "repos/$REPO/environments/github-pages/deployment-branch-policies" \
+  -f name=main -f type=branch
+```
+
+The custom policy permits only `main`, which was protected in step 5. For an
+existing environment, preserve its reviewers and stronger rules and inspect
+existing branch policies before adding a duplicate.
+
+Upload the private key directly to the environment secret, without writing it
+into the checkout or printing it:
+
+```bash
+set +x
+set -o pipefail
+gpg --homedir "$GNUPGHOME" --armor --export-secret-keys "$FINGERPRINT" |
+  gh secret set GPG_PRIVATE_KEY --repo "$REPO" --env github-pages
+printf '%s' "$FINGERPRINT" |
+  gh secret set EXPECTED_SIGNING_FINGERPRINT --repo "$REPO" --env github-pages
+gh secret set GPG_PASSPHRASE --repo "$REPO" --env github-pages
+gh secret list --repo "$REPO" --env github-pages
+```
+
+The last `secret set` prompts for the same GPG passphrase. Do not put it in a
+command-line argument or shell history. Confirm all three secret **names**
+exist; never print their contents.
+
+### 7. Create the update automation App
+
+GitHub App registration and installation require browser setup:
+
+1. Open `https://github.com/settings/apps/new` (or your organization's
+   **Settings → Developer settings → GitHub Apps → New GitHub App**).
+2. Choose a unique name and use `https://github.com/<owner>/<repo>` as the
+   homepage. Disable **Active** under Webhook; this App does not need webhooks.
+3. Set repository permissions **Contents**, **Pull requests**, and **Issues** to
+   **Read and write**; **Metadata** remains **Read-only**. Do not grant signing,
+   Actions or organization write permissions.
+4. Create the App, record its numeric **App ID** (not Client ID), and select
+   **Generate a private key**. Keep the downloaded PEM outside the checkout.
+5. Select **Install App**, choose the hosting owner and **Only select
+   repositories**, then select only the binary hosting repository.
+
+Create the `main`-only environment and upload the App credentials:
+
+```bash
+gh api --method PUT "repos/$REPO/environments/update-automation" --input - <<'JSON'
+{
+  "deployment_branch_policy": {
+    "protected_branches": false,
+    "custom_branch_policies": true
+  }
+}
+JSON
+gh api --method POST \
+  "repos/$REPO/environments/update-automation/deployment-branch-policies" \
+  -f name=main -f type=branch
+read -r -p "GitHub App ID: " APP_ID
+printf '%s' "$APP_ID" |
+  gh variable set APP_ID --repo "$REPO" --env update-automation
+read -r -p "Absolute path to the downloaded App PEM file: " APP_KEY_FILE
+gh secret set APP_PRIVATE_KEY --repo "$REPO" --env update-automation < "$APP_KEY_FILE"
+gh variable list --repo "$REPO" --env update-automation
+gh secret list --repo "$REPO" --env update-automation
+```
+
+As with `github-pages`, inspect existing environment rules before changing them.
+App-created PRs trigger ordinary pull-request CI; GITHUB_TOKEN-created PRs do
+not. Trusted manual workflows independently require maintain/write/admin access.
+
+### 8. Merge configuration and perform the first publication
+
+Open the public configuration PR (skip this block if you already opened it):
+
+```bash
+git switch -c setup/repository-signing
+git add repository.yaml repository-signing-key.asc README.md AGENTS.md spec/spec.md
+git commit -m "Configure repository public signing identity"
+git push -u origin setup/repository-signing
+gh pr create --repo "$REPO" --base main \
+  --head setup/repository-signing \
+  --title "Configure repository public signing identity" \
+  --body "Review the public key, independently published fingerprint, hosting identity and validation results."
+```
+
+Include `docs/maintainers.md` in the PR if you changed its setup instructions.
+Do not stage private backups, PEM files or secrets.
+
+Merge the reviewed public configuration PR only after CI passes and another
+maintainer approves it under branch protection. Open it with
+`gh pr view --repo "$REPO" --web` from the setup branch to check review and merge.
+A normal
+publication triggered by that merge may fail because no signed predecessor
+exists yet; the first deployment requires explicit bootstrap:
+
+```bash
+gh workflow run publish.yml --repo "$REPO" --ref main \
+  -f bootstrap=true -f full_rebuild=false
+gh run list --repo "$REPO" --workflow publish.yml --limit 5
+```
+
+Find the new run ID and open it for review and environment approval:
+
+```bash
+read -r -p "First publication run ID: " RUN_ID
+gh run view "$RUN_ID" --repo "$REPO" --web
+```
+
+Have the designated reviewer approve the `github-pages` deployment in the run's
+**Review deployments** panel. Then wait for completion and verify its exact
+commit:
+
+```bash
+gh run watch "$RUN_ID" --repo "$REPO" --exit-status
+COMMIT=$(gh run view "$RUN_ID" --repo "$REPO" --json headSha --jq .headSha)
+scripts/verify-repository --remote --commit "$COMMIT"
+scripts/test-install --remote
+```
+
+Normal runs must use `bootstrap=false` and fail if a previous signed publication
+cannot be retrieved. Never use bootstrap to bypass unexpectedly missing live
+history. Open the published site and follow its fingerprint verification and
+installation instructions on a fresh Arch machine. The container install tests
+do not add trust to your host system.
 
 **Done when:** the protected Publish workflow succeeds, remote verification and
 the fresh-container install test pass, and the public site shows the correct
