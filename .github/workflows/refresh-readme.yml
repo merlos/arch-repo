@@ -1,0 +1,76 @@
+name: Refresh published catalog
+on:
+  workflow_run:
+    workflows: [Publish]
+    types: [completed]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: published-catalog-refresh
+  cancel-in-progress: false
+jobs:
+  refresh:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main'))
+    runs-on: ubuntu-latest
+    environment: update-automation
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libarchive-tools
+          python -m pip install -r requirements.txt
+          python .github/scripts/authorize.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        id: app
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          token: ${{ steps.app.outputs.token }}
+      - name: Open or refresh documentation PR from signed live metadata
+        env:
+          GITHUB_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          scripts/restore-repository --output build/previous
+          scripts/generate-readme --published build/previous
+          python - <<'PY'
+          import subprocess, sys
+          sys.path.insert(0, "scripts")
+          from repolib import GitHub, config, run, require
+          if subprocess.run(["git", "diff", "--quiet", "--", "README.md"]).returncode == 0:
+              sys.exit(0)
+          c, api = config(), GitHub()
+          branch = "automation/published-catalog"
+          run(["git", "switch", "-c", branch])
+          run(["git", "add", "README.md"])
+          run(["git", "-c", "user.name=arch-repo-bot", "-c", "user.email=arch-repo-bot@users.noreply.github.com",
+               "commit", "-m", "Refresh published package catalog"])
+          remote = run(["git", "ls-remote", "origin", "refs/heads/" + branch], capture_output=True).stdout.split()
+          if remote:
+              run(["git", "fetch", "origin", "refs/heads/" + branch])
+              authors = run(["git", "log", f"{c['default_branch']}..{remote[0]}", "--format=%ae"], capture_output=True).stdout.splitlines()
+              require(authors and all(a == "arch-repo-bot@users.noreply.github.com" for a in authors),
+                      "Maintainer edits on catalog branch; refusing to overwrite")
+          run(["git", "push", f"--force-with-lease=refs/heads/{branch}:{remote[0] if remote else ''}",
+               "origin", "HEAD:refs/heads/" + branch])
+          repo = "/repos/" + c["github_repository"]
+          existing = next((p for p in api.pages(repo + "/pulls?state=open") if p["head"]["ref"] == branch), None)
+          if not existing:
+              api.request(repo + "/pulls", "POST", {"title": "Refresh published package catalog", "head": branch,
+                  "base": c["default_branch"], "body": "Generated from the verified signed live publication.\n\n"
+                  "- [ ] AGENTS.md and spec/spec.md remain consistent.\n- [ ] Generated installation values and catalog match publication."})
+          PY

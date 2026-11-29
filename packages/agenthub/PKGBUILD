@@ -1,0 +1,38 @@
+# shellcheck shell=bash disable=SC2034,SC2154
+# Package metadata and srcdir/pkgdir are provided/consumed by makepkg.
+pkgname=agenthub
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Local OpenAI-compatible gateway for desktop applications'
+arch=('x86_64')
+url='https://github.com/merlos/agenthub'
+license=('GPL-3.0-or-later')
+depends=('webkit2gtk-4.1' 'gtk3' 'libsecret' 'dbus')
+makedepends=('cargo' 'nodejs' 'npm' 'rust' 'pkgconf')
+source=("${pkgname}-${pkgver}-1-arch.src.tar.gz::${url}/releases/download/v${pkgver}/${pkgname}-${pkgver}-1-arch.src.tar.gz")
+sha256sums=('1f9a8b7defd8affaffcde8ab1cef530b09f275e11d6c9c97d9ac69cdbac2f470')
+# GCC LTO objects from bundled SQLite/ring cannot be consumed by Rust's lld.
+options=('!debug' '!lto')
+
+prepare() {
+  # Never source or execute the PKGBUILD included in the upstream bundle.
+  tar -xzf "${srcdir}/${pkgname}/${pkgname}-${pkgver}.tar.gz" -C "${srcdir}"
+  cd "${srcdir}/${pkgname}-${pkgver}" || return
+  npm ci --ignore-scripts
+  cargo fetch --manifest-path src-tauri/Cargo.toml --locked
+}
+
+build() {
+  cd "${srcdir}/${pkgname}-${pkgver}" || return
+  npm run build
+  CARGO_NET_OFFLINE=true cargo build --manifest-path src-tauri/Cargo.toml --release --locked --offline
+}
+
+package() {
+  cd "${srcdir}/${pkgname}-${pkgver}" || return
+  install -Dm755 src-tauri/target/release/agenthub "${pkgdir}/usr/bin/agenthub"
+  install -Dm644 packaging/linux/agenthub.desktop "${pkgdir}/usr/share/applications/agenthub.desktop"
+  install -Dm644 src-tauri/icons/128x128.png "${pkgdir}/usr/share/icons/hicolor/128x128/apps/agenthub.png"
+  # GPL-3.0-or-later is declared in Cargo.toml. Arch supplies common GPL text;
+  # upstream's initial source asset does not contain a custom LICENSE file.
+}

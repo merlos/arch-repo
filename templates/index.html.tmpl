@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{name}} — signed Arch Linux packages</title>
+  <style>
+    body { font: 1rem/1.6 system-ui, sans-serif; max-width: 76rem; margin: 2rem auto; padding: 0 1rem; color: #17202a; background: #fff; }
+    a { color: #004fa3; } a:focus-visible { outline: 3px solid #111; outline-offset: 3px; }
+    pre { background: #f2f4f6; padding: 1rem; overflow: auto; }
+    code { overflow-wrap: anywhere; } table { border-collapse: collapse; width: 100%; }
+    th, td { border: 1px solid #637381; padding: .6rem; text-align: left; vertical-align: top; }
+    .table-scroll { overflow-x: auto; } .skip { display: block; }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to repository instructions</a>
+  <header><h1>{{name}}</h1><p>A custom binary repository for Arch Linux.
+    Reviewed package definitions are built in clean containers, then packages and
+    repository databases are signed with the documented GPG key. This is not the AUR.</p></header>
+  <main id="main">
+    <h2>Installation and trust</h2>
+    <p><a href="repository-signing-key.asc" download>Download the public signing key</a>
+      · <a href="manifest.json">Publication provenance</a> · <a href="manifest.json.sig">Manifest signature</a></p>
+    {{instructions}}
+    <h2>Available packages</h2>
+    <div class="table-scroll" role="region" aria-label="Package catalog" tabindex="0">
+      <table>
+        <caption>Enabled packages — x86_64</caption>
+        <thead><tr><th scope="col">Package</th><th scope="col">Description</th>
+          <th scope="col">Published version</th><th scope="col">Architecture</th>
+          <th scope="col">Project</th><th scope="col">Signature, SHA256 and publication time</th></tr></thead>
+        <tbody>{{packages}}</tbody>
+      </table>
+    </div>
+    <p><a href="packages.json">Package metadata and all retained versions</a>.
+      Historical binaries are retained indefinitely; only the latest version is
+      advertised by pacman. <a href="README.md">Repository documentation</a>.</p>
+  </main>
+</body>
+</html>

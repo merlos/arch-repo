@@ -1,0 +1,11 @@
+name: arch-repo
+github_repository: merlos/arch-repo
+pages_url: https://merlos.github.io/arch-repo
+default_branch: main
+architectures: [x86_64]
+retention: all
+# Replace null with the full primary fingerprint and commit the armored PUBLIC key.
+# The matching private key and passphrase belong only in the protected environment.
+signing_fingerprint: null
+public_key: repository-signing-key.asc
+deployment_environment: github-pages

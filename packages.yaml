@@ -1,0 +1,6 @@
+packages:
+  - name: agenthub
+    directory: packages/agenthub
+    upstream: https://github.com/merlos/agenthub
+    description: Local OpenAI-compatible gateway for desktop applications.
+    enabled: true

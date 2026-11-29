@@ -1,0 +1,66 @@
+name: Prepare updates
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: update-preparation
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    environment: update-automation
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libarchive-tools
+          python -m pip install -r requirements.txt
+          python .github/scripts/authorize.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        id: app
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          token: ${{ steps.app.outputs.token }}
+          # Only reviewed main is executed; containers receive no Git credentials.
+          persist-credentials: true
+      - name: Recheck current upstream and prepare reviewable PRs
+        env:
+          GITHUB_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          python - <<'PY'
+          import argparse, sys
+          from pathlib import Path
+          sys.path.insert(0, "scripts")
+          from repolib import config, check_updates, restore_repository, update_prs
+          c = config()
+          previous = None
+          if c["signing_fingerprint"]:
+              restore_repository(argparse.Namespace(output="build/previous", allow_empty=True))
+              if Path("build/previous/manifest.json").exists():
+                  previous = "build/previous"
+          check_updates(argparse.Namespace(published=previous, output="updates.json"))
+          update_prs(argparse.Namespace(updates="updates.json"))
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: update-preparation
+          path: |
+            updates.json
+            build/updates
+          if-no-files-found: warn
+          retention-days: 7

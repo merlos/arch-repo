@@ -1,0 +1,6 @@
+release_source: releases-and-tags
+version_pattern: '^v?(?<version>[0-9]+\.[0-9]+\.[0-9]+)$'
+include_prereleases: false
+architectures: [x86_64]
+# A tag alone is not buildable until this asset has been uploaded.
+required_asset: 'agenthub-{version}-1-arch.src.tar.gz'

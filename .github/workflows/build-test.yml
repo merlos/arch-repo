@@ -1,0 +1,41 @@
+name: Build test
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: validation-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  validate:
+    name: Validate and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libarchive-tools shellcheck zstd
+          python -m pip install -r requirements.txt
+          docker pull archlinux:base
+      - run: |
+          python -m unittest discover -s tests -v
+          scripts/validate
+          shellcheck --shell=bash packages/*/PKGBUILD
+      - run: scripts/ci-build --output build/packages
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: unsigned-validation-${{ github.sha }}
+          path: |
+            build/packages
+            build/test-site
+          if-no-files-found: warn
+          retention-days: 7

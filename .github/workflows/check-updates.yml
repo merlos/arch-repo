@@ -1,0 +1,53 @@
+name: Check updates
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: upstream-checks
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libarchive-tools
+          python -m pip install -r requirements.txt
+          python .github/scripts/authorize.py
+      - name: Discover and dispatch separate preparation workflow
+        run: |
+          python - <<'PY'
+          import argparse, json, sys
+          sys.path.insert(0, "scripts")
+          from repolib import config, check_updates, restore_repository, GitHub
+          c = config()
+          previous = None
+          if c["signing_fingerprint"]:
+              restore_repository(argparse.Namespace(output="build/previous", allow_empty=True))
+              from pathlib import Path
+              if Path("build/previous/manifest.json").exists():
+                  previous = "build/previous"
+          check_updates(argparse.Namespace(published=previous, output="updates.json"))
+          if json.load(open("updates.json"))["updates"]:
+              GitHub().request("/repos/" + c["github_repository"] + "/actions/workflows/prepare-update.yml/dispatches",
+                               "POST", {"ref": c["default_branch"]})
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: upstream-discovery
+          path: updates.json
+          if-no-files-found: warn
