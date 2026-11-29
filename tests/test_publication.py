@@ -45,6 +45,7 @@ class SignedPublicationTests(unittest.TestCase):
         (self.root / "README.md").write_text("Preserved\n<!-- BEGIN GENERATED REPOSITORY -->\n<!-- END GENERATED REPOSITORY -->\n")
         shutil.copytree(r.ROOT / "templates", self.root / "templates")
         self.c = {"name": "test-repo", "pages_url": "https://example.invalid/repo",
+                  "github_repository": "owner/test-repo",
                   "retention": "all", "signing_fingerprint": self.fingerprint,
                   "public_key": "repository-signing-key.asc"}
         self.entry = {"name": "sample", "version": "1.0.0", "pkgrel": "1", "enabled": True,

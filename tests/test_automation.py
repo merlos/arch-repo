@@ -212,6 +212,15 @@ class MetadataTests(unittest.TestCase):
         self.assertNotIn("<script", rendered)
         self.assertIn("&lt;script&gt;", r.markdown_html("<script>alert(1)</script>"))
 
+    def test_user_instructions_require_full_upgrades(self):
+        instructions = r.instructions(r.config())
+        self.assertIn("sudo pacman -Syu", instructions)
+        self.assertIn("sudo pacman -Syyu", instructions)
+        self.assertNotIn("sudo pacman -Syy\n", instructions)
+        self.assertIn("Not published", instructions)
+        self.assertIn("Keep installed packages up to date", instructions)
+        self.assertIn("Arch Linux does not support partial upgrades", instructions)
+
     def test_database_parser(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "sample.db"

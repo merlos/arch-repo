@@ -621,7 +621,8 @@ Pacman uses `/etc/pacman.d/gnupg`, not your user's GPG keyring.
 
 ### 2. Configure pacman
 
-Add this block to `/etc/pacman.conf` (x86_64 only; flat Pages layout):
+On an x86_64 Arch Linux system, open `/etc/pacman.conf` with administrator
+privileges and append this block once:
 
 ```ini
 [{name}]
@@ -629,15 +630,34 @@ SigLevel = Required DatabaseRequired
 Server = {url}
 ```
 
-Refresh and install:
+### 3. Update your system and install a package
+
+Refresh the databases and perform a full system upgrade before installing:
 
 ```bash
-sudo pacman -Syy
+sudo pacman -Syu
 sudo pacman -S {example}
-# Alternatively, after configuring pacman:
+```
+
+Replace `{example}` with a package name from the **Available packages** table.
+Only install packages with a published version; "Not published" means no binary
+is available yet. If you already use an AUR helper, choose one of these alternatives
+after the system upgrade (no AUR build is needed):
+
+```bash
 paru -S {example}
 yay -S {example}
 ```
+
+### Keep installed packages up to date
+
+```bash
+sudo pacman -Syu
+```
+
+This upgrades your system and packages from this repository together.
+Avoid refreshing databases and installing packages without a full upgrade:
+Arch Linux does not support partial upgrades.
 
 ### Troubleshooting
 
@@ -645,8 +665,10 @@ yay -S {example}
   and locally sign it as described above.
 - **Invalid signature:** stop; check the documented key rotation status, system
   clock, and cached downloads. Never weaken signature checking.
-- **Database refresh / stale cache:** verify the exact HTTPS Server URL, inspect
-  the publication workflow, then refresh with `sudo pacman -Syy`.
+- **Database refresh / stale cache:** verify the exact HTTPS Server URL above and
+  your internet connection. If needed, force a refresh and full upgrade with
+  `sudo pacman -Syyu`. If the repository remains unavailable, report the error at
+  https://github.com/{c["github_repository"]}/issues.
 - **Unsupported architecture:** only x86_64 is supported; do not force installation
   on another architecture.
 - **Delayed updates:** upstream assets may arrive after tags. Updates need a

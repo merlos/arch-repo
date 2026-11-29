@@ -6,3 +6,4 @@ dist/
 .venv/
 *.pkg.tar.*
 *.src.tar.*
+*~

@@ -249,11 +249,11 @@ Server = https://<pages-host>/<pages-path>
 If artifacts are separated by architecture, the generated `Server` URL must end in `/$arch`. The user then refreshes package databases and installs a package normally:
 
 ```bash
-sudo pacman -Syy
+sudo pacman -Syu
 sudo pacman -S <package-name>
 ```
 
-Once the binary repository is configured, `paru` and `yay` use it through pacman. Publication tests must confirm that the selected `SigLevel`, database filenames, URLs, detached signatures, and Pages layout work together on a fresh Arch Linux environment.
+Use a full system upgrade when refreshing databases before installation; Arch Linux does not support partial upgrades. Routine updates use `sudo pacman -Syu`; troubleshooting may force a refresh with `sudo pacman -Syyu`. Once the binary repository is configured, `paru` and `yay` use it through pacman. Publication tests must confirm that the selected `SigLevel`, database filenames, URLs, detached signatures, and Pages layout work together on a fresh Arch Linux environment.
 
 ## 12. GitHub Pages output
 
@@ -289,16 +289,25 @@ The Pages artifact must not contain the private key, passphrase, temporary keyri
 
 ## 13. README requirements
 
-The README is the human-facing entry point and contains:
+The README is the entry point for people installing and using the binary
+repository, not an owner operations manual. It contains:
 
 1. The repository purpose and security model.
 2. The Pages repository URL and repository name.
 3. The full GPG signing-key fingerprint and instructions for importing and verifying the public key.
 4. The exact `/etc/pacman.conf` entry, using an explicit signature policy that requires trusted package and database signatures.
-5. Commands to refresh databases and install a package with `pacman`, `paru`, or `yay`.
+5. Commands to perform a full system upgrade, install a published package with `pacman`, `paru`, or `yay`, and keep installed packages updated.
 6. A generated table of all enabled packages with package name, short description, current published version, and upstream project link.
 7. Troubleshooting for missing keys, signature failures, stale mirrors/caches, unsupported architectures, and delayed upstream updates.
-8. Maintainer instructions for adding, testing, disabling, and removing a package.
+8. A short link to task-oriented owner documentation in `docs/maintainers.md`, without local development or publication commands in the README.
+
+The maintainer guide must provide prerequisites, concrete steps, commands and
+expected results for one-time hosting/signing setup, adding a package,
+regenerating checksums and `.SRCINFO`, local validation and clean builds,
+reviewing or preparing updates, packaging-only rebuilds, disabling/removing
+packages, publishing and refreshing the catalog, diagnosing failures,
+rollback, key rotation/revocation and monitoring retained storage. Keep these
+instructions in the existing `docs/` directory.
 
 Generated sections are delimited clearly and updated by automation. Handwritten sections outside those delimiters must be preserved.
 

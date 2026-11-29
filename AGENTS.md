@@ -119,6 +119,12 @@ one-time hosting, branch protection, App credentials and signing setup are done.
 
 ## Generated files and consistency rule
 
+README.md is for repository users: prerequisites, trust, installation, upgrades,
+package availability and troubleshooting, with only a link to maintainer tasks.
+Keep owner-facing setup, package lifecycle, local validation, publication and
+recovery instructions task-oriented in docs/maintainers.md. Shared user
+instructions come from scripts/repolib.py and templates/, not generated edits.
+
 Do not hand-edit `.SRCINFO`, README generated delimiters, dist/, packages.json,
 manifest.json or index.html. README text outside delimiters is handwritten and
 must be preserved. A reviewed documentation PR refreshes the committed published
