@@ -40,21 +40,43 @@ If the -y option is added then
 
 `caur package remove <git repo>`
 
-# Check
+# manual refresh 
+Check if new versions of the package  are available
+```
+caur refresh <name>
+```
+Forr the whole list of packages within the caur repo
+```
+caur refresh
+```
 
 
-## upgrading versions
+## Evolution of the repo templates, metadata structure etc.
+
+caur repos may evolve,the scripts, the gh actions, the metadata format, etc..
+caur shall be able to detect what version the caur was created or last upgraded and manage accordingly.  
+
+Foe that, there shall be a file `.caur` at the root that holds that caur repo version. It shall be aligned with the version of the caur  command line tool that created the repo or last upgraded it.
+
+Newer versions of the caur tool shall be able to manage older versions of the repo. For example, if I have created a repo with caur 1.0 and i am running caur 2.0, caur 2.0 shall be able to handle any maintenance command (except init) 
+
+caur follows a semver, so 1.0.1 means that it fixes a bug but does not change the format. 
+from 1.0.0x to 1.X it should not require a migration
+from 1.0 to 2.x
+
+### upgrading repos
 ```
 caur upgrade
 ```
-New versions of caur that modify the templates, pipelines, etc. It should be possible to run a migration so that  i can upgrade my caur repo
-Upgrade shall be able to upgrade from any version to the current one running sequentially the  migrations of the metadata when needed. 
-The upgrade shall be made through a PR. 
+caur shall be able to upgrade from any version to another version. Upgrade shall run sequentially changes, similar to rails migrations. 
+The upgrade shall be made through a PR, so that the user can roll back in case there is any issue with the upgrade.
+
 
 ## General requirements and conventions
 - `-y` option in all the commands enable non interactive execution of the command (f.i. for CI/CD)
 - if gh is required and the user did not logged in, it will show the user what needs to be done in order to login. 
 - This repo shall be an arch package itself (PKGINFO and so  on). It can indeed be added to a repo using caur :)
+- caur commands are run in the root of the caur repo git repo. f.i., so the first thing is to check if this is a caur repo
 
 ## Assumptions
 - the user is running this cli in an arch linux computer. 
